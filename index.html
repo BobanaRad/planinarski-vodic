@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Planinarski vodič – evidencija akcija</title>
+<title>Planinarske akcije</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1d4535">
 <link rel="icon" href="icon-192.png">
@@ -55,7 +55,7 @@ h2{font-size:1.25rem;margin:0}
 </style>
 <header class="top"><div class="top-in">
 <svg class="logo" width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="18" fill="#c8372d"/><circle cx="19" cy="19" r="8.4" fill="#fff"/></svg>
-<div><h1>Planinarski vodič</h1><small>Akcije, učesnici i uplate</small></div>
+<div><h1>Planinarske akcije</h1><small>Akcije, učesnici i uplate</small></div>
 <button class="btn sm" id="logout" data-act="logout" hidden style="margin-left:auto">Odjava</button>
 </div>
 <svg class="ridge" viewBox="0 0 600 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V22l50-12 40 14 60-20 50 18 70-16 60 18 70-22 60 20 70-10 70 12v36z" fill="#fff" opacity=".18"/><path d="M0 40V30l70-14 50 12 80-16 60 14 90-12 70 14 80-10 100 14v28z" fill="var(--bg)"/></svg>
@@ -151,7 +151,7 @@ const dates=a=>{
   return f[0]===t[0]?f[2]+'.'+f[1]+'.–'+fdate(a.dateTo):fdate(a.dateFrom)+' – '+fdate(a.dateTo);
 };
 
-const S={actions:new Map(),parts:new Map(),loaded:0,user:null,local:false,err:null,aid:null,afilter:'all',filter:'all',q:'',slow:false};
+const S={actions:new Map(),parts:new Map(),loaded:0,user:null,local:false,err:null,aid:null,tab:'akcije',afilter:'all',filter:'all',q:'',slow:false};
 let downloads=true;
 
 /* ---------- Supabase ---------- */
@@ -228,8 +228,10 @@ function render(){
 }
 
 function listHtml(){
-  const all=[...S.actions.values()].sort((x,y)=>(y.dateFrom||'').localeCompare(x.dateFrom||''));const arr=all.filter(a=>S.afilter==='all'||stOf(a)===S.afilter);
-  let h='<div class="row"><h2 class="grow">Akcije</h2><button class="btn pri" data-act="new-action">+ Nova akcija</button></div>';
+  const tabs='<div class="chips" style="margin-top:0"><button class="chip" data-act="tab" data-k="akcije" aria-pressed="'+(S.tab==='akcije')+'">Akcije</button><button class="chip" data-act="tab" data-k="statistika" aria-pressed="'+(S.tab==='statistika')+'">Statistika</button></div>';
+  if(S.tab==='statistika')return tabs+statsHtml();
+  const all=[...S.actions.values()].sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));const arr=all.filter(a=>S.afilter==='all'||stOf(a)===S.afilter);
+  let h=tabs+'<div class="row"><h2 class="grow">Akcije</h2><button class="btn pri" data-act="new-action">+ Nova akcija</button></div>';
   if(!all.length)return h+'<div class="empty card" style="margin-top:12px">Još nema akcija.<br>Dodaj prvu akciju pa u nju upiši učesnike.</div>';
   const cn={all:all.length,planirana:0,realizovana:0,otkazana:0};all.forEach(a=>cn[stOf(a)]++);
   const ch=(k,l)=>'<button class="chip" data-act="afilter" data-k="'+k+'" aria-pressed="'+(S.afilter===k)+'">'+l+' ('+cn[k]+')</button>';
@@ -245,10 +247,56 @@ function listHtml(){
   return h+'</div>'+(downloads?'<div class="row" style="margin-top:16px"><button class="btn" data-act="csv-all">Preuzmi sve akcije i učesnike (CSV)</button></div>':'');
 }
 
+
+function yearOf(a){return a.dateFrom?a.dateFrom.slice(0,4):'bez datuma'}
+function barRows(obj,fmtv){
+  const keys=Object.keys(obj).sort((x,y)=>(+y||0)-(+x||0)),max=Math.max(1,...keys.map(k=>obj[k]));
+  return keys.map(k=>'<div class="row" style="justify-content:space-between;margin-top:8px"><span>'+esc(k)+'</span><b>'+fmtv(obj[k])+'</b></div><div class="bar"><i style="width:'+Math.round(obj[k]/max*100)+'%"></i></div>').join('');
+}
+function statsHtml(){
+  const acts=[...S.actions.values()];
+  if(!acts.length)return '<div class="empty card">Statistika će se pojaviti kad uneseš prvu akciju.</div>';
+  const st={planirana:0,realizovana:0,otkazana:0},byYear={};let club=0;
+  acts.forEach(a=>{st[stOf(a)]++;if(a.clubAction)club++;const y=yearOf(a);byYear[y]=(byYear[y]||0)+1});
+  const tile=(l,v,sub)=>'<div class="tile"><small>'+l+'</small><b>'+v+'</b>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>';
+  let h='<h2 style="margin:6px 0 10px;font-size:1.2rem">1. Pregled akcija</h2><div class="tiles">'
+   +tile('Ukupno akcija',acts.length)+tile('Planirane',st.planirana)+tile('Realizovane',st.realizovana)+tile('Otkazane',st.otkazana)
+   +tile('Klupske',club)+tile('Ostale',acts.length-club)+'</div>'
+   +'<div class="card" style="margin-bottom:18px"><small class="mute">Akcije po godini</small>'+barRows(byYear,v=>v)+'</div>';
+
+  // novac (bez otkazanih akcija)
+  const live=acts.filter(a=>stOf(a)!=='otkazana'),cur={},rows=[];
+  live.forEach(a=>{
+    const t=totals(a),c=a.currency||'RSD',o=cur[c]||(cur[c]={exp:0,paid:0,left:0,y:{},list:[]});
+    o.exp+=t.exp;o.paid+=t.paid;o.left+=t.left;const y=yearOf(a);o.y[y]=(o.y[y]||0)+t.paid;o.list.push({a,t});
+    partsOf(a.id).filter(p=>!p.cancelled).forEach(p=>{const k=calc(p,a);if(k.due>0)rows.push({a,p,due:k.due,paid:k.paid,c})});
+  });
+  h+='<h2 style="margin:6px 0 10px;font-size:1.2rem">3. Novac</h2><div class="mute" style="font-size:.88rem;margin-bottom:8px">Bez otkazanih akcija i otkazanih učesnika.</div>';
+  const cs=Object.keys(cur);
+  if(!cs.length)h+='<div class="empty card" style="margin-bottom:18px">Nema akcija za obračun.</div>';
+  cs.forEach(c=>{
+    const o=cur[c];
+    h+='<div class="tiles">'+tile('Očekivano ('+c+')',fmt(o.exp,c))+tile('Naplaćeno',fmt(o.paid,c),o.exp>0?Math.round(o.paid/o.exp*100)+'%':'')+tile('Preostalo',fmt(o.left,c))+'</div>'
+     +'<div class="card" style="margin-bottom:10px"><small class="mute">Naplaćeno po godini ('+c+')</small>'+barRows(o.y,v=>fmt(v,c))+'</div>'
+     +'<div class="card" style="margin-bottom:18px"><small class="mute">Po akcijama ('+c+')</small>'
+     +o.list.sort((x,y)=>(y.a.createdAt||0)-(x.a.createdAt||0)).map(({a,t})=>'<div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn sm" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button><span>'+t.n+' uč. · <b>'+fmt(t.paid,c)+'</b> / '+fmt(t.exp,c)+'</span></div>').join('')+'</div>';
+  });
+
+  // dužnici
+  rows.sort((x,y)=>y.due-x.due);
+  h+='<h2 style="margin:6px 0 10px;font-size:1.2rem">4. Dužnici</h2>';
+  if(!rows.length)h+='<div class="empty card">Niko ne duguje.</div>';
+  else{
+    const tot={};rows.forEach(r=>{tot[r.c]=(tot[r.c]||0)+r.due});
+    h+='<div class="mute" style="margin-bottom:8px">Ukupno duguje: '+Object.keys(tot).map(c=>'<b>'+fmt(tot[c],c)+'</b>').join(' · ')+' ('+rows.length+' osoba)</div><div class="plist">'
+     +rows.map(r=>'<button class="pcard s-'+(r.paid>0?'partial':'none')+'" style="width:100%;text-align:left;cursor:pointer" data-act="open" data-id="'+esc(r.a.id)+'"><div class="row"><b class="grow">'+esc(r.p.name)+'</b><span class="badge b-'+(r.paid>0?'partial':'none')+'">duguje '+fmt(r.due,r.c)+'</span></div><div class="mute" style="font-size:.88rem">'+esc(r.a.name)+' · uplaćeno '+fmt(r.paid,r.c)+'</div></button>').join('')+'</div>';
+  }
+  return h;
+}
 function detailHtml(a){
   const t=totals(a),cur=a.currency,price=num(a.price),other=price-num(a.transport)-num(a.lodging);
   let h='<button class="btn sm" data-act="back">← Sve akcije</button>';
-  h+='<div class="dhead"><div><h2>'+esc(a.name)+'</h2>'+stBadge(a)+'<div class="mute">'+esc(dates(a))+(a.place?' · '+esc(a.place):'')+'</div>'+(a.note?'<div style="margin-top:6px;font-size:.92rem">'+esc(a.note)+'</div>':'')+'</div><button class="btn sm" data-act="edit-action">Uredi akciju</button></div>';
+  h+='<div class="dhead"><div><h2>'+esc(a.name)+'</h2>'+stBadge(a)+'<div class="mute">'+esc(dates(a))+(a.place?' · '+esc(a.place):'')+'</div>'+(a.note?'<div style="margin-top:6px;font-size:.92rem;white-space:pre-wrap">'+esc(a.note)+'</div>':'')+'</div><div class="row"><button class="btn sm" data-act="edit-action">Uredi akciju</button><button class="btn sm bad" data-act="del-action">Obriši akciju</button></div></div>';
   h+='<div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="set-status" data-s="realizovana">'+(stOf(a)==='realizovana'?'✓ Realizovana':'Označi kao realizovanu')+'</button><button class="btn sm" data-act="set-status" data-s="otkazana">'+(stOf(a)==='otkazana'?'✓ Otkazana':'Označi kao otkazanu')+'</button></div>';
   h+='<div class="price">'
    +'<div class="tile"><small>Ukupna cena / osobi</small><b>'+fmt(price,cur)+'</b></div>'
@@ -455,10 +503,10 @@ const safe=n=>n.replace(/[^\p{L}\p{N} ._-]/gu,'');
 async function saveCsv(name,text){const bl=new Blob([text],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(bl),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 function allCsv(){
   const q=v=>{let s=String(v==null?'':v);if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const H=['Akcija','Mesto','Od','Do','Status akcije','Klupska akcija','Valuta','Cena po osobi','Prevoz po osobi','Smeštaj po osobi','Ime i prezime','Broj planinarske knjižice','Klub','Broj pasoša','Pasoš važi do','Telefon','Hitni kontakt','Soba','Akontacija','Plaćeno sve','Uplaćeno','Duguje','Učešće','Napomena učesnika'];
+  const H=['Akcija','Mesto','Od','Do','Status akcije','Klupska akcija','Valuta','Cena po osobi','Prevoz po osobi','Smeštaj po osobi','Napomena akcije','Ime i prezime','Broj planinarske knjižice','Klub','Broj pasoša','Pasoš važi do','Telefon','Hitni kontakt','Soba','Akontacija','Plaćeno sve','Uplaćeno','Duguje','Učešće','Napomena učesnika'];
   const out=[H];
   [...S.actions.values()].sort((x,y)=>(x.dateFrom||'').localeCompare(y.dateFrom||'')).forEach(a=>{
-    const base=[a.name,a.place||'',fdate(a.dateFrom),fdate(a.dateTo),stOf(a),a.clubAction?'DA':'NE',a.currency||'RSD',num(a.price),num(a.transport),num(a.lodging)];
+    const base=[a.name,a.place||'',fdate(a.dateFrom),fdate(a.dateTo),stOf(a),a.clubAction?'DA':'NE',a.currency||'RSD',num(a.price),num(a.transport),num(a.lodging),a.note||''];
     const ps=partsOf(a.id);
     if(!ps.length)out.push([...base,...Array(14).fill('')]);
     ps.forEach(p=>{const c=calc(p,a);out.push([...base,p.name,p.license||'',p.club||'',p.passport||'',p.passportExpiry?fdate(p.passportExpiry):'',p.phone||'',p.emergency||'',p.room||'',p.paidAll?0:num(p.advance),p.paidAll?'DA':'NE',c.paid,c.due,p.cancelled?'Otkazao':'Aktivan',p.note||''])});
@@ -485,6 +533,7 @@ document.addEventListener('click',async e=>{
   else if(act==='toggle-paid'){const p=S.parts.get(el.dataset.id);if(p)write('participants',{id:p.id,paidAll:!p.paidAll},'update')}
   else if(act==='filter'){S.filter=el.dataset.k;render()}
   else if(act==='set-status'&&a){const st=el.dataset.s;write('actions',{id:a.id,status:stOf(a)===st?'planirana':st},'update')}
+  else if(act==='tab'){S.tab=el.dataset.k;render()}
   else if(act==='afilter'){S.afilter=el.dataset.k;render()}
   else if(act==='csv-all'){await saveCsv('Sve akcije.csv',allCsv())}
   else if(act==='copy'&&a){
