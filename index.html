@@ -118,6 +118,16 @@ details.more summary{cursor:pointer;color:var(--acc);padding:6px 0}
 .fld{display:block;margin-bottom:10px;font-size:.88rem;color:var(--mute)}
 .dsel{display:grid;grid-template-columns:.8fr 1.5fr 1fr;gap:6px;margin-top:3px}
 .dsel select{width:100%;padding:9px 4px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-size:1rem}
+.dinp{display:block;width:100%;margin-top:3px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-size:1rem;cursor:pointer}
+.cal{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px;margin:6px 0 4px}
+.cal-h{display:grid;grid-template-columns:44px 1fr 92px 44px;gap:6px;margin-bottom:8px}
+.cal-h button,.cal-h select{padding:9px 4px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:1rem;cursor:pointer}
+.cal-w,.cal-g{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.cal-w span{color:var(--mute);font-size:.8rem;padding:4px 0}
+.cal-g button{border:0;background:none;color:var(--ink);font-size:1rem;padding:11px 0;border-radius:10px;cursor:pointer}
+.cal-g button.today{outline:1px solid var(--acc)}
+.cal-g button.sel{background:var(--acc);color:var(--acc-ink);font-weight:700;outline:0}
+.cal-f{display:flex;gap:8px;margin-top:8px}.cal-f .btn{flex:1}
 </style>
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
@@ -134,7 +144,12 @@ const fmt=(n,cur)=>(Math.round(n*100)/100).toLocaleString('sr-RS',{maximumFracti
 const fdate=d=>{if(!d)return'';const [y,m,dd]=d.split('-');return dd+'.'+m+'.'+y+'.'};
 const stOf=a=>a.status==='realizovana'||a.status==='otkazana'?a.status:'planirana';
 const stBadge=a=>{const s=stOf(a),c=a.clubAction?'<span class="badge b-club">Klupska</span> ':'';return c+(s==='planirana'?'':'<span class="badge '+(s==='realizovana'?'b-paid':'b-off')+'">'+(s==='realizovana'?'Realizovana':'Otkazana')+'</span>')};
-const dates=a=>a.dateFrom?(a.dateTo&&a.dateTo!==a.dateFrom?fdate(a.dateFrom)+' – '+fdate(a.dateTo):fdate(a.dateFrom)):'Datum nije unet';
+const dates=a=>{
+  if(!a.dateFrom)return'Datum nije unet';
+  if(!a.dateTo||a.dateTo===a.dateFrom)return fdate(a.dateFrom);
+  const f=a.dateFrom.split('-'),t=a.dateTo.split('-');
+  return f[0]===t[0]?f[2]+'.'+f[1]+'.–'+fdate(a.dateTo):fdate(a.dateFrom)+' – '+fdate(a.dateTo);
+};
 
 const S={actions:new Map(),parts:new Map(),loaded:0,user:null,local:false,err:null,aid:null,afilter:'all',filter:'all',q:'',slow:false};
 let downloads=true;
@@ -289,31 +304,60 @@ const fv=(f,n)=>f.elements[n].value.trim();
 
 const NY=new Date().getFullYear();
 const MES=['januar','februar','mart','april','maj','jun','jul','avgust','septembar','oktobar','novembar','decembar'];
+const fdisp=v=>v?fdate(v):'Nije upisan';
 function dateField(label,name,val,y0,y1,auto){
-  const t=val?val.split('-').map(Number):[0,0,0],Y=t[0],M=t[1],D=t[2];
-  if(Y){y0=Math.min(y0,Y);y1=Math.max(y1,Y)}
-  let d='<option value="">Dan</option>',m='<option value="">Mesec</option>',y='<option value="">Godina</option>';
-  for(let i=1;i<=31;i++)d+='<option'+(i===D?' selected':'')+'>'+i+'</option>';
-  MES.forEach((x,i)=>{m+='<option value="'+(i+1)+'"'+(i+1===M?' selected':'')+'>'+x+'</option>'});
-  for(let i=y0;i<=y1;i++)y+='<option'+(i===Y?' selected':'')+'>'+i+'</option>';
-  return '<div class="fld"><span>'+label+'</span><div class="dsel" data-name="'+name+'" data-auto="'+(auto?1:0)+'"><select class="dd" aria-label="Dan">'+d+'</select><select class="dm" aria-label="Mesec">'+m+'</select><select class="dy" aria-label="Godina">'+y+'</select><input type="hidden" name="'+name+'" value="'+esc(val||'')+'"></div></div>';
-}
-function syncDate(w){
-  const [d,m,y]=['dd','dm','dy'].map(c=>w.querySelector('.'+c));
-  if((d.value||m.value)&&!y.value&&w.dataset.auto==='1'){const cy=String(NY);if([...y.options].some(o=>o.value===cy))y.value=cy}
-  const hid=w.querySelector('input');
-  if(d.value&&m.value&&y.value){
-    const dim=new Date(+y.value,+m.value,0).getDate();if(+d.value>dim)d.value=String(dim);
-    hid.value=y.value+'-'+String(m.value).padStart(2,'0')+'-'+String(d.value).padStart(2,'0');
-  }else hid.value='';
+  return '<div class="fld" data-dw="'+name+'" data-y0="'+(auto?y0-3:y0)+'" data-y1="'+y1+'"><span>'+label+'</span><input class="dinp" type="text" readonly inputmode="none" data-cal="toggle" aria-label="'+label+'" value="'+esc(fdisp(val))+'"><input type="hidden" name="'+name+'" value="'+esc(val||'')+'"><div class="cal" hidden></div></div>';
 }
 function setDate(f,name,val){
-  const w=f.querySelector('.dsel[data-name="'+name+'"]');if(!w)return;
-  const t=val?val.split('-').map(Number):[0,0,0],[d,m,y]=['dd','dm','dy'].map(c=>w.querySelector('.'+c));
-  if(t[0]&&![...y.options].some(o=>o.value===String(t[0])))y.add(new Option(t[0],t[0]));
-  y.value=t[0]?String(t[0]):'';m.value=t[1]?String(t[1]):'';d.value=t[2]?String(t[2]):'';syncDate(w);
+  const w=f.querySelector('[data-dw="'+name+'"]');if(!w)return;
+  w.querySelector('input[type=hidden]').value=val||'';w.querySelector('.dinp').value=fdisp(val);
 }
-document.addEventListener('change',e=>{const w=e.target.closest&&e.target.closest('.dsel');if(w)syncDate(w)});
+function calOpen(w){
+  document.querySelectorAll('.fld[data-dw] .cal').forEach(c=>{if(c.parentNode!==w)c.hidden=true});
+  const cal=w.querySelector('.cal');
+  if(!cal.hidden){cal.hidden=true;return}
+  let base=w.querySelector('input[type=hidden]').value;
+  if(!base&&w.dataset.dw==='dateTo'){const f=w.closest('form');base=f&&f.elements.dateFrom?f.elements.dateFrom.value:''}
+  const d=base?new Date(base+'T00:00:00'):new Date();
+  w.dataset.vy=d.getFullYear();w.dataset.vm=d.getMonth();
+  cal.hidden=false;calRender(w);
+}
+function calRender(w){
+  const cal=w.querySelector('.cal'),vy=+w.dataset.vy,vm=+w.dataset.vm,sel=w.querySelector('input[type=hidden]').value;
+  const sv=sel?sel.split('-').map(Number):null,t=new Date(),ty=t.getFullYear(),tm=t.getMonth(),td=t.getDate();
+  const y0=Math.min(+w.dataset.y0,vy,sv?sv[0]:9999),y1=Math.max(+w.dataset.y1,vy,sv?sv[0]:0);
+  let yo='',mo='',g='';
+  for(let i=y0;i<=y1;i++)yo+='<option'+(i===vy?' selected':'')+'>'+i+'</option>';
+  MES.forEach((x,i)=>{mo+='<option value="'+i+'"'+(i===vm?' selected':'')+'>'+x+'</option>'});
+  const off=(new Date(vy,vm,1).getDay()+6)%7,dim=new Date(vy,vm+1,0).getDate();
+  for(let i=0;i<off;i++)g+='<span></span>';
+  for(let d=1;d<=dim;d++){
+    const isSel=sv&&sv[0]===vy&&sv[1]===vm+1&&sv[2]===d,isT=ty===vy&&tm===vm&&td===d;
+    g+='<button type="button" data-cal="day" data-d="'+d+'" class="'+(isSel?'sel':'')+(isT?' today':'')+'">'+d+'</button>';
+  }
+  cal.innerHTML='<div class="cal-h"><button type="button" data-cal="prev" aria-label="Prethodni mesec">‹</button><select data-cal="m" aria-label="Mesec">'+mo+'</select><select data-cal="y" aria-label="Godina">'+yo+'</select><button type="button" data-cal="next" aria-label="Sledeći mesec">›</button></div>'
+   +'<div class="cal-w">'+['Po','Ut','Sr','Če','Pe','Su','Ne'].map(x=>'<span>'+x+'</span>').join('')+'</div><div class="cal-g">'+g+'</div>'
+   +'<div class="cal-f"><button type="button" class="btn" data-cal="clear">Obriši datum</button><button type="button" class="btn" data-cal="close">Zatvori</button></div>';
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest&&e.target.closest('[data-cal]');if(!el)return;
+  const w=el.closest('.fld[data-dw]');if(!w)return;
+  const k=el.dataset.cal,cal=w.querySelector('.cal');
+  if(k==='toggle')calOpen(w);
+  else if(k==='prev'||k==='next'){let m=+w.dataset.vm+(k==='next'?1:-1),y=+w.dataset.vy;if(m<0){m=11;y--}if(m>11){m=0;y++}w.dataset.vm=m;w.dataset.vy=y;calRender(w)}
+  else if(k==='day'){
+    const v=w.dataset.vy+'-'+String(+w.dataset.vm+1).padStart(2,'0')+'-'+String(el.dataset.d).padStart(2,'0');
+    w.querySelector('input[type=hidden]').value=v;w.querySelector('.dinp').value=fdisp(v);cal.hidden=true;
+  }
+  else if(k==='clear'){w.querySelector('input[type=hidden]').value='';w.querySelector('.dinp').value=fdisp('');cal.hidden=true}
+  else if(k==='close')cal.hidden=true;
+});
+document.addEventListener('change',e=>{
+  const el=e.target;if(!el.dataset||(el.dataset.cal!=='m'&&el.dataset.cal!=='y'))return;
+  const w=el.closest('.fld[data-dw]');if(!w)return;
+  if(el.dataset.cal==='m')w.dataset.vm=el.value;else w.dataset.vy=el.value;
+  calRender(w);
+});
 function knownPeople(){
   const m=new Map();
   [...S.parts.values()].sort((x,y)=>(y.createdAt||0)-(x.createdAt||0)).forEach(p=>{const k=(p.name||'').trim().toLowerCase();if(k&&!m.has(k))m.set(k,p)});
