@@ -25,6 +25,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top-in{max-width:880px;margin:0 auto;display:flex;align-items:center;gap:12px;position:relative;z-index:1}
 .top h1{font-family:var(--serif);font-size:1.45rem;line-height:1.15;margin:0;font-weight:700;letter-spacing:.1px}
 .top small{display:block;opacity:.8;font-size:.85rem;margin-top:2px}
+#logout{background:rgba(0,0,0,.28);color:#f6f2e9;border-color:rgba(255,255,255,.35)}
 .top .logo{flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}
 .ridge{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:40px;display:block}
 .fab{position:fixed;right:16px;bottom:18px;z-index:10;border-radius:99px;padding:12px 20px;min-height:48px;box-shadow:0 6px 18px rgba(0,0,0,.28);font-size:1rem}
@@ -114,6 +115,9 @@ details.more{margin-bottom:10px}
 details.more summary{cursor:pointer;color:var(--acc);padding:6px 0}
 .acts{display:flex;gap:8px;justify-content:space-between;margin-top:14px;flex-wrap:wrap}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.92rem;z-index:30;display:none;max-width:90vw}
+.fld{display:block;margin-bottom:10px;font-size:.88rem;color:var(--mute)}
+.dsel{display:grid;grid-template-columns:.8fr 1.5fr 1fr;gap:6px;margin-top:3px}
+.dsel select{width:100%;padding:9px 4px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-size:1rem}
 </style>
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
@@ -283,6 +287,43 @@ function closeModal(){$('#ov').classList.remove('on');$('#sheet').innerHTML=''}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3200)}
 const fv=(f,n)=>f.elements[n].value.trim();
 
+const NY=new Date().getFullYear();
+const MES=['januar','februar','mart','april','maj','jun','jul','avgust','septembar','oktobar','novembar','decembar'];
+function dateField(label,name,val,y0,y1,auto){
+  const t=val?val.split('-').map(Number):[0,0,0],Y=t[0],M=t[1],D=t[2];
+  if(Y){y0=Math.min(y0,Y);y1=Math.max(y1,Y)}
+  let d='<option value="">Dan</option>',m='<option value="">Mesec</option>',y='<option value="">Godina</option>';
+  for(let i=1;i<=31;i++)d+='<option'+(i===D?' selected':'')+'>'+i+'</option>';
+  MES.forEach((x,i)=>{m+='<option value="'+(i+1)+'"'+(i+1===M?' selected':'')+'>'+x+'</option>'});
+  for(let i=y0;i<=y1;i++)y+='<option'+(i===Y?' selected':'')+'>'+i+'</option>';
+  return '<div class="fld"><span>'+label+'</span><div class="dsel" data-name="'+name+'" data-auto="'+(auto?1:0)+'"><select class="dd" aria-label="Dan">'+d+'</select><select class="dm" aria-label="Mesec">'+m+'</select><select class="dy" aria-label="Godina">'+y+'</select><input type="hidden" name="'+name+'" value="'+esc(val||'')+'"></div></div>';
+}
+function syncDate(w){
+  const [d,m,y]=['dd','dm','dy'].map(c=>w.querySelector('.'+c));
+  if((d.value||m.value)&&!y.value&&w.dataset.auto==='1'){const cy=String(NY);if([...y.options].some(o=>o.value===cy))y.value=cy}
+  const hid=w.querySelector('input');
+  if(d.value&&m.value&&y.value){
+    const dim=new Date(+y.value,+m.value,0).getDate();if(+d.value>dim)d.value=String(dim);
+    hid.value=y.value+'-'+String(m.value).padStart(2,'0')+'-'+String(d.value).padStart(2,'0');
+  }else hid.value='';
+}
+function setDate(f,name,val){
+  const w=f.querySelector('.dsel[data-name="'+name+'"]');if(!w)return;
+  const t=val?val.split('-').map(Number):[0,0,0],[d,m,y]=['dd','dm','dy'].map(c=>w.querySelector('.'+c));
+  if(t[0]&&![...y.options].some(o=>o.value===String(t[0])))y.add(new Option(t[0],t[0]));
+  y.value=t[0]?String(t[0]):'';m.value=t[1]?String(t[1]):'';d.value=t[2]?String(t[2]):'';syncDate(w);
+}
+document.addEventListener('change',e=>{const w=e.target.closest&&e.target.closest('.dsel');if(w)syncDate(w)});
+function knownPeople(){
+  const m=new Map();
+  [...S.parts.values()].sort((x,y)=>(y.createdAt||0)-(x.createdAt||0)).forEach(p=>{const k=(p.name||'').trim().toLowerCase();if(k&&!m.has(k))m.set(k,p)});
+  return m;
+}
+function datalists(){
+  const names=[...knownPeople().values()].map(p=>p.name).sort((a,b)=>a.localeCompare(b,'sr'));
+  const clubs=[...new Set([...S.parts.values()].map(p=>(p.club||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'sr'));
+  return '<datalist id="knownp">'+names.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist><datalist id="clubs">'+clubs.map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist>';
+}
 function actionForm(a){
   const n=!a;a=a||{currency:'RSD'};
   openModal('<h3>'+(n?'Nova akcija':'Uredi akciju')+'</h3><form id="fa" autocomplete="off">'
@@ -290,7 +331,7 @@ function actionForm(a){
    +'<label class="chk"><input type="checkbox" name="clubAct"'+(a.clubAction?' checked':'')+'> Klupska akcija</label>'
    +'<label class="chk"><input type="checkbox" name="stDone"'+(a.status==='realizovana'?' checked':'')+'> Realizovana</label><label class="chk"><input type="checkbox" name="stCanc"'+(a.status==='otkazana'?' checked':'')+'> Otkazana</label>'
    +'<label class="f">Mesto / planina<input name="place" value="'+esc(a.place)+'"></label>'
-   +'<div class="two"><label class="f">Od<input type="date" name="dateFrom" value="'+esc(a.dateFrom)+'"></label><label class="f">Do<input type="date" name="dateTo" value="'+esc(a.dateTo)+'"></label></div>'
+   +dateField('Od','dateFrom',a.dateFrom,NY-1,NY+5,1)+dateField('Do','dateTo',a.dateTo,NY-1,NY+5,1)
    +'<div class="two"><label class="f">Ukupna cena po učesniku *<input name="price" inputmode="decimal" required value="'+esc(a.price)+'"></label>'
    +'<label class="f">Valuta<select name="currency"><option'+(a.currency==='RSD'?' selected':'')+'>RSD</option><option'+(a.currency==='EUR'?' selected':'')+'>EUR</option></select></label></div>'
    +'<div class="two"><label class="f">Od toga prevoz<input name="transport" inputmode="decimal" value="'+esc(a.transport)+'"></label><label class="f">Od toga smeštaj<input name="lodging" inputmode="decimal" value="'+esc(a.lodging)+'"></label></div>'
@@ -310,21 +351,21 @@ function actionForm(a){
 function partForm(p,a){
   const n=!p;p=p||{};const cur=a.currency;
   openModal('<h3>'+(n?'Novi učesnik':'Uredi učesnika')+'</h3><form id="fp" autocomplete="off">'
-   +'<label class="f">Ime i prezime *<input name="name" required value="'+esc(p.name)+'"></label>'
-   +'<div class="two"><label class="f">Broj planinarske knjižice<input name="license" value="'+esc(p.license)+'"></label><label class="f">Klub<input name="club" value="'+esc(p.club)+'"></label></div>'
+   +'<label class="f">Ime i prezime *<input name="name" required list="knownp" value="'+esc(p.name)+'"></label>'
+   +'<div class="two"><label class="f">Broj planinarske knjižice<input name="license" value="'+esc(p.license)+'"></label><label class="f">Klub<input name="club" list="clubs" value="'+esc(p.club)+'"></label></div>'
    +'<label class="f">Broj pasoša<input name="passport" value="'+esc(p.passport)+'"></label>'
    +'<h3 style="margin-top:6px">Uplata <span class="mute" style="font-weight:400;font-size:.9rem">(cena: '+fmt(num(a.price),cur)+')</span></h3>'
    +'<label class="f">Akontacija ('+esc(cur)+')<input name="advance" inputmode="decimal" value="'+esc(p.advance||'')+'"></label>'
    +'<label class="chk"><input type="checkbox" name="paidAll"'+(p.paidAll?' checked':'')+'> Plaćeno sve</label>'
    +'<div class="sum" id="due"></div>'
    +'<details class="more"'+(p.phone||p.emergency||p.room||p.note||p.passportExpiry||p.cancelled?' open':'')+'><summary>Dodatno (telefon, soba, hitni kontakt…)</summary>'
-   +'<label class="f">Pasoš važi do<input type="date" name="passportExpiry" value="'+esc(p.passportExpiry)+'"></label>'
+   +dateField('Pasoš važi do','passportExpiry',p.passportExpiry,NY,NY+20,0)
    +'<label class="f">Telefon<input name="phone" inputmode="tel" value="'+esc(p.phone)+'"></label>'
    +'<label class="f">Kontakt za hitne slučajeve<input name="emergency" value="'+esc(p.emergency)+'"></label>'
    +'<label class="f">Soba / smeštaj<input name="room" value="'+esc(p.room)+'"></label>'
    +'<label class="f">Napomena (ishrana, dogovor oko cene…)<textarea name="note" rows="2">'+esc(p.note)+'</textarea></label>'
    +'<label class="chk"><input type="checkbox" name="cancelled"'+(p.cancelled?' checked':'')+'> Otkazao učešće</label></details>'
-   +'<div class="acts"><div>'+(n?'':'<button type="button" class="btn bad" data-act="del-part">Obriši</button>')+'</div><div class="row"><button type="button" class="btn" data-act="close">Otkaži</button><button class="btn pri">Sačuvaj</button></div></div></form>');
+   +datalists()+'<div class="acts"><div>'+(n?'':'<button type="button" class="btn bad" data-act="del-part">Obriši</button>')+'</div><div class="row"><button type="button" class="btn" data-act="close">Otkaži</button><button class="btn pri">Sačuvaj</button></div></div></form>');
   const f=$('#fp'),upd=()=>{
     f.advance.disabled=f.paidAll.checked;
     const price=num(a.price),paid=f.paidAll.checked?price:num(f.advance.value),b=$('#due');
@@ -332,6 +373,16 @@ function partForm(p,a){
     b.textContent=paid>price&&price>0?'Akontacija je veća od cene.':(f.paidAll.checked?'Plaćeno u celosti.':'Duguje: '+fmt(Math.max(0,price-paid),cur));
   };
   f.addEventListener('input',upd);f.addEventListener('change',upd);upd();
+  if(n){
+    const kp=knownPeople(),E=f.elements;
+    E.name.addEventListener('input',()=>{
+      const k=kp.get(E.name.value.trim().toLowerCase());
+      if(!k||f.dataset.filled||E.license.value||E.club.value||E.passport.value)return;
+      E.license.value=k.license||'';E.club.value=k.club||'';E.passport.value=k.passport||'';
+      E.phone.value=k.phone||'';E.emergency.value=k.emergency||'';setDate(f,'passportExpiry',k.passportExpiry);
+      f.dataset.filled='1';toast('Podaci preuzeti iz prethodne akcije.');
+    });
+  }
   f.addEventListener('submit',e=>{e.preventDefault();
     const o={id:p.id||uid(),actionId:a.id,name:fv(f,'name'),license:fv(f,'license'),club:fv(f,'club'),passport:fv(f,'passport'),passportExpiry:f.passportExpiry.value,
       phone:fv(f,'phone'),emergency:fv(f,'emergency'),room:fv(f,'room'),note:fv(f,'note'),advance:f.paidAll.checked?num(p.advance):num(f.advance.value),paidAll:f.paidAll.checked,cancelled:f.cancelled.checked,createdAt:p.createdAt||Date.now()};
