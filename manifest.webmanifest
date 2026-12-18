@@ -1,6 +1,6 @@
 {
-  "name": "Planinarski vodič",
-  "short_name": "Vodič",
+  "name": "Planinarske akcije",
+  "short_name": "Akcije",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
