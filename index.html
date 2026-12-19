@@ -165,6 +165,7 @@ function fromRow(r,map){const inv={};for(const k in map)inv[map[k]]=k;const o={}
 async function load(){
   if(!sb||!S.user||pending)return;
   const [a,p]=await Promise.all([sb.from('actions').select('*'),sb.from('participants').select('*')]);
+  if(pending)return; /* upis u toku: ne prepisuj svežu izmenu starim podacima */
   if(a.error||p.error){S.err=(a.error||p.error).message;render();return}
   S.err=null;
   S.actions=new Map(a.data.map(r=>{const o=fromRow(r,AF);return[o.id,o]}));
@@ -179,6 +180,7 @@ async function write(col,obj,mode){
   const q=mode==='update'?sb.from(table).update(row).eq('id',obj.id):sb.from(table).upsert(row);
   const {error}=await q;pending--;
   if(error){toast('Čuvanje nije uspelo: '+error.message);prev?m.set(obj.id,prev):m.delete(obj.id);render()}
+  else if(!pending)load();
 }
 async function remove(col,id){
   const m=col==='actions'?S.actions:S.parts,prev=m.get(id);
@@ -334,7 +336,7 @@ function detailHtml(a){
      +'<div><span>Uplaćeno: </span>'+fmt(c.paid,cur)+'</div></div>'
      +(passportWarn(p,a)?'<div><span class="badge b-warn">Pasoš ističe pre kraja akcije + 6 meseci</span></div>':'')
      +(p.note?'<div class="mute" style="font-size:.88rem;margin-top:4px">'+esc(p.note)+'</div>':'')
-     +'<div class="row" style="margin-top:8px">'+(p.cancelled?'':'<button class="btn sm" data-act="toggle-paid" data-id="'+esc(p.id)+'">'+(p.paidAll?'Poništi „plaćeno sve“':'✓ Plaćeno sve')+'</button>')
+     +'<div class="row" style="margin-top:8px">'+(p.cancelled?'':'<button class="btn sm" data-act="toggle-paid" data-id="'+esc(p.id)+'">'+(p.paidAll?'Poništi „plaćeno sve“':'Označi kao plaćeno')+'</button>')
      +'<button class="btn sm" data-act="edit-part" data-id="'+esc(p.id)+'">Uredi</button></div></div>';
   });
   h+='</div>';
